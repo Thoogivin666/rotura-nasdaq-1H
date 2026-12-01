@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyecto Takumi</title>
+<style>
+  :root { --bg:#d7dce2; --panel:#e5e7eb; --text:#475569; --border:#b7c0cc; --strong:#1e293b; --muted:#64748b; }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; display:flex; flex-direction:column; }
+  header { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; padding:14px 20px 10px; }
+  .eyebrow { margin:0; font-size:11px; letter-spacing:.12em; color:var(--muted); }
+  h1 { margin:0; font-size:26px; color:var(--strong); }
+  nav { display:flex; gap:8px; }
+  button { font:inherit; cursor:pointer; background:#f1f5f9; color:var(--strong); border:1px solid var(--border); border-radius:8px; padding:8px 18px; }
+  button:hover { background:#fff; }
+  button[aria-selected="true"] { background:var(--strong); color:#fff; border-color:var(--strong); }
+  nav.main button { font-weight:600; font-size:15px; padding:10px 22px; }
+  #sub { display:flex; gap:6px; padding:0 20px 10px; }
+  #sub[hidden] { display:none; }
+  #sub button { padding:5px 14px; font-size:13px; }
+  main { flex:1; min-height:0; padding:0 20px 16px; }
+  iframe { width:100%; height:100%; border:1px solid var(--border); border-radius:8px; background:var(--panel); display:block; }
+  iframe[hidden] { display:none; }
+  .nota { font-size:12px; color:var(--muted); padding:0 20px 8px; margin:0; }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <p class="eyebrow">PROYECTO TAKUMI</p>
+      <h1>Panel principal</h1>
+    </div>
+  </header>
+
+  <div id="sub" role="tablist" aria-label="Operativa histórica">
+    <button type="button" role="tab" data-vista="grafico">Gráfico y rectas de tendencia</button>
+    <button type="button" role="tab" data-vista="sumario">Sumario de operaciones</button>
+    <button type="button" role="tab" data-vista="entrenamiento">Entrenamiento IA</button>
+  </div>
+
+  <main>
+    <iframe id="grafico" title="Gráfico y rectas de tendencia" data-src="dashboard.html" hidden></iframe>
+    <iframe id="sumario" title="Sumario de operaciones" data-src="../informes/sumario.html" hidden></iframe>
+    <iframe id="entrenamiento" title="Entrenamiento IA" data-src="dashboard.html#entrenamiento" hidden></iframe>
+  </main>
+  <p class="nota" id="nota" hidden>Si el sumario aparece vacío, genera los datos con <code>python sumario.py</code>.</p>
+
+<script>
+  const vistas = document.querySelectorAll("#sub button");
+  const nota = document.getElementById("nota");
+  const marcos = { grafico: document.getElementById("grafico"), sumario: document.getElementById("sumario"), entrenamiento: document.getElementById("entrenamiento") };
+
+  function mostrar(vista) {
+    vistas.forEach(b => b.setAttribute("aria-selected", b.dataset.vista === vista));
+    nota.hidden = vista !== "sumario";
+    for (const [nombre, marco] of Object.entries(marcos)) {
+      marco.hidden = nombre !== vista;
+      if (nombre === vista && !marco.src) marco.src = marco.dataset.src;   // se carga la primera vez que se abre
+    }
+    history.replaceState(null, "", "#" + vista);
+  }
+
+  vistas.forEach(b => b.addEventListener("click", () => mostrar(b.dataset.vista)));
+  const inicial = location.hash.slice(1).split("/").pop();
+  mostrar(inicial in marcos ? inicial : "grafico");
+</script>
+</body>
+</html>

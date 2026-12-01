@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Proyecto Takumi</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <p class="eyebrow">PROYECTO TAKUMI / HISTÓRICO LOCAL</p>
+        <h1 id="title">Proyecto Takumi</h1>
+      </div>
+      <div class="filters">
+        <label class="filter">Instrumento<select id="instrument-select" aria-label="Instrumento"></select></label>
+        <label class="filter">Timeframe<select id="timeframe-select" aria-label="Timeframe"></select></label>
+        <label class="filter">Ruptura fuerte<select id="atr-select" aria-label="Rango mínimo de la vela de ruptura"></select></label>
+        <button type="button" id="open-config" class="config-btn">⚙ Config</button>
+      </div>
+    </header>
+
+    <dialog id="config">
+      <form method="dialog">
+        <h2>Configuración</h2>
+        <label>Ruptura fuerte: rango de la vela ≥ ATR(14) × <strong id="cfg-atr-value"></strong>
+          <input type="range" id="cfg-atr" min="0" max="3" step="0.1"></label>
+        <label>Fractales: máximo/mínimo mayor/menor que las N velas anteriores, N = <strong id="cfg-fractal-value"></strong>
+          <input type="range" id="cfg-fractal" min="1" max="30" step="1"></label>
+        <div class="actions"><button type="button" id="cfg-reset">Restablecer</button><button value="close">Cerrar</button></div>
+      </form>
+    </dialog>
+
+    <section class="quotes" aria-label="Última vela">
+      <div><span>ÚLTIMO CIERRE</span><strong id="close">—</strong></div>
+      <div><span>APERTURA</span><strong id="open">—</strong></div>
+      <div><span>MÁXIMO</span><strong id="high">—</strong></div>
+      <div><span>MÍNIMO</span><strong id="low">—</strong></div>
+      <div><span>RUPTURAS FUERTES</span><strong id="signals">—</strong></div>
+      <div><span>TP / SL (1H)</span><strong id="trades">—</strong></div>
+    </section>
+
+    <section class="workspace">
+      <div class="chart-panel">
+        <div class="toolbar">
+          <button type="button" id="toggle-fractals" aria-pressed="true">Hide</button> fractales, rectas de tendencia y rupturas fuertes
+          <button type="button" id="fit">Ajustar gráfico</button>
+          <span id="limit-box" hidden><button type="button" id="limit-on" aria-pressed="false" title="Distancia máxima del SL (y del TP, 1:1) a la entrada, en puntos. Si el SL del vector anterior queda más lejos, se acerca a esa distancia. Con 0 el SL queda a 0,1 puntos de la entrada. Desactiva el botón para quitar el límite">Límite SL/TP</button> <input type="range" id="limit-range" min="0" max="500" step="5" value="150" disabled> <output id="limit-value">150 puntos</output></span>
+          <a id="summary-link" class="btn" href="../informes/sumario.html" target="_blank" rel="noopener">Sumario de operaciones</a>
+        </div>
+        <div id="chart" role="img" aria-label="Gráfico de velas"></div>
+      </div>
+      <aside id="train-panel" hidden>
+        <h2>Entrenamiento IA</h2>
+        <p id="train-progress"></p>
+        <p id="train-info"></p>
+        <div id="train-verdict" class="train-group">
+          <button type="button" data-v="bien" class="t-bien" aria-pressed="false">Bien <kbd>1</kbd></button>
+          <button type="button" data-v="mal" class="t-mal" aria-pressed="false">Mal <kbd>2</kbd></button>
+          <button type="button" data-v="duda" class="t-duda" aria-pressed="false">Duda <kbd>3</kbd></button>
+          <button type="button" data-v="otro" class="t-otro" aria-pressed="false">Otro <kbd>4</kbd></button>
+        </div>
+        <div id="train-mal" class="train-group" hidden>
+          <p>Está mal. ¿Qué hacemos con ella?</p>
+          <button type="button" id="train-noexiste" aria-pressed="false">No existe</button>
+          <button type="button" id="train-dibujar" aria-pressed="false">La dibujo yo</button>
+          <button type="button" id="train-rehacer" hidden>Rehacer</button>
+          <p id="train-hint"></p>
+        </div>
+        <label for="train-nota" class="train-label">Nota (opcional)</label>
+        <textarea id="train-nota" maxlength="500" rows="3"></textarea>
+        <button type="button" id="train-enviar" class="train-send" disabled>Enviar <kbd>Intro</kbd></button>
+        <div class="train-nav">
+          <button type="button" id="train-prev">← Anterior</button>
+          <button type="button" id="train-skip">Saltar →</button>
+        </div>
+        <p id="train-msg" role="status"></p>
+      </aside>
+      <aside id="trade-list" hidden>
+        <h2>Operaciones 1H</h2>
+        <p id="trade-total"></p>
+        <div id="trade-rows"></div>
+      </aside>
+    </section>
+
+    <footer>
+      <span id="status">Cargando…</span>
+      <span><a href="https://www.tradingview.com/" target="_blank" rel="noopener">Lightweight Charts™ by TradingView</a></span>
+    </footer>
+  </main>
+  <script src="lightweight-charts.js"></script>
+  <script src="dashboard.js"></script>
+</body>
+</html>

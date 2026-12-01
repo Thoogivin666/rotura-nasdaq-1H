@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyecto Takumi · Sumario de operaciones 15m</title>
+<style>
+  :root { --bg:#d7dce2; --panel:#e5e7eb; --text:#475569; --border:#b7c0cc; --strong:#1e293b; --muted:#64748b; --win:#15803d; --loss:#b91c1c; --eq:#2563eb; --grid:#cbd2da; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  main { max-width:1200px; margin:0 auto; padding:16px 20px 24px; display:flex; flex-direction:column; gap:12px; }
+  header { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:26px; color:var(--strong); }
+  .eyebrow { margin:0; font-size:11px; letter-spacing:.12em; color:var(--muted); }
+  .filters { display:flex; gap:10px; }
+  .filter { display:flex; flex-direction:column; gap:2px; min-width:140px; background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:6px 12px 8px; font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  .filter select { border:0; background:transparent; font:600 15px "Segoe UI", system-ui, sans-serif; text-transform:none; letter-spacing:0; color:var(--strong); outline:none; cursor:pointer; }
+  .cards { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
+  .card, .box { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:10px 14px; }
+  .card span { display:block; font-size:11px; letter-spacing:.08em; color:var(--muted); text-transform:uppercase; }
+  .card strong { font-size:22px; color:var(--strong); font-variant-numeric:tabular-nums; }
+  .card small { display:block; color:var(--muted); font-size:12px; }
+  .pos { color:var(--win) !important; } .neg { color:var(--loss) !important; }
+  .box h2 { margin:0 0 6px; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+  svg { width:100%; height:auto; display:block; }
+  svg text { font:11px "Segoe UI", system-ui, sans-serif; fill:var(--muted); }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  td, th { padding:3px 6px; text-align:right; border-bottom:1px solid #d3d8df; }
+  td:first-child, th:first-child { text-align:left; }
+  th { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:600; position:sticky; top:0; background:var(--panel); }
+  .metrics td:first-child { color:var(--strong); }
+  .metrics small { color:var(--muted); }
+  .scroll { max-height:420px; overflow-y:auto; }
+  footer { font-size:12px; color:var(--muted); }
+  @media (max-width:900px) { .cards { grid-template-columns:repeat(2,1fr); } .two { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <p class="eyebrow">PROYECTO TAKUMI / SUMARIO</p>
+      <h1>Operaciones de 15m</h1>
+      <p class="eyebrow" id="sub"></p>
+    </div>
+    <div class="filters">
+      <label class="filter">Par<select id="par"></select></label>
+      <label class="filter">Tipo<select id="tipo"><option value="todos">Todos</option><option value="compra">Compras</option><option value="venta">Ventas</option></select></label>
+    </div>
+  </header>
+
+  <section class="cards" id="cards"></section>
+
+  <section class="box"><h2>Equity (pips acumulados, por orden de cierre)</h2><div id="equity"></div></section>
+  <section class="box"><h2>Drawdown (pips por debajo del máximo del equity)</h2><div id="drawdown"></div></section>
+  <section class="box"><h2 id="hist-title">Histograma del resultado de cada entrada</h2><div id="hist"></div></section>
+
+  <div class="two">
+    <section class="box"><h2>Ratios</h2><table class="metrics" id="ratios"></table></section>
+    <section class="box"><h2>Resultados y rachas</h2><table class="metrics" id="resultados"></table></section>
+  </div>
+
+  <section class="box"><h2>Operaciones</h2><div class="scroll"><table id="ops"></table></div></section>
+
+  <footer id="foot"></footer>
+</main>
+<script>
+(() => {
+  const D = /*DATOS*/null;
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const num = (v, d = 1) => v === null || v === undefined ? '—' : (v + 0).toLocaleString('es-ES', {minimumFractionDigits: d, maximumFractionDigits: d});
+  const sgn = (v, d = 1) => v === null || v === undefined ? '—' : (v > 0 ? '+' : '') + num(v, d);
+  const pct = v => v === null || v === undefined ? '—' : num(v * 100, 1) + ' %';
+  const cls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
+  const fecha = t => new Date(t * 1000).toISOString().slice(0, 10);
+
+  for (const p of ['todos', ...D.pares]) $('par').append(new Option(p === 'todos' ? 'Todos' : p.slice(0, 3) + '/' + p.slice(3), p));
+  $('par').addEventListener('change', render);
+  $('tipo').addEventListener('change', render);
+  $('sub').textContent = `fractales N = ${D.parametros.fractal} · ruptura ≥ ${num(D.parametros.factor, 1)} × ATR(${D.parametros.atr}) · entrada al cierre · SL en el extremo del vector anterior · ${D.parametros.limite !== null ? `SL/TP limitado a ${D.parametros.limite} pips` : 'SL sin límite'} · ${D.parametros.trail ? `TP con trail del ${D.parametros.trail} % (salida cuando retrocede ese % de la distancia del TP desde el mejor precio)` : 'TP 1:1'} · generado ${D.generado}`;
+
+  // Escala "bonita": pasos de 1, 2 o 5 por potencia de diez.
+  const ticks = (min, max, n = 5) => {
+    const span = max - min || 1, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const step = [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
+    const out = [];
+    for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) out.push(Math.round(v / step) * step);
+    return out;
+  };
+  const W = 1000, M = {l: 58, r: 14, t: 10, b: 24};
+
+  // Gráfico de líneas con relleno hasta la línea base (0). Eje X temporal con una marca por mes (o trimestre si hay muchas).
+  const lineChart = (el, pts, {height, color, fill, baseline = 0}) => {
+    if (!pts.length) { el.innerHTML = '<p>Sin operaciones.</p>'; return; }
+    const t0 = pts[0][0], t1 = pts.at(-1)[0] || t0 + 1;
+    let lo = Math.min(baseline, ...pts.map(p => p[1])), hi = Math.max(baseline, ...pts.map(p => p[1]));
+    if (hi === lo) hi = lo + 1;
+    const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+    const x = t => M.l + (t - t0) / (t1 - t0 || 1) * (W - M.l - M.r), y = v => M.t + (hi - v) / (hi - lo) * (height - M.t - M.b);
+    let s = `<svg viewBox="0 0 ${W} ${height}" role="img">`;
+    for (const v of ticks(lo, hi)) s += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${M.l - 6}" y="${y(v) + 4}" text-anchor="end">${num(v, 0)}</text>`;
+    const d0 = new Date(t0 * 1000), meses = (new Date(t1 * 1000).getUTCFullYear() - d0.getUTCFullYear()) * 12 + new Date(t1 * 1000).getUTCMonth() - d0.getUTCMonth();
+    const salto = meses > 14 ? 3 : 1;
+    for (let d = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() + 1, 1)); d.getTime() / 1000 <= t1; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + salto, 1))) {
+      const px = x(d.getTime() / 1000);
+      s += `<line x1="${px}" x2="${px}" y1="${M.t}" y2="${height - M.b}" stroke="var(--grid)" stroke-dasharray="2 3"/><text x="${px}" y="${height - 8}" text-anchor="middle">${d.toLocaleDateString('es-ES', {month: 'short', year: '2-digit', timeZone: 'UTC'})}</text>`;
+    }
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join('');
+    s += `<path d="${line}L${x(t1)},${y(baseline)}L${x(t0)},${y(baseline)}Z" fill="${fill}"/>`;
+    s += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(baseline)}" y2="${y(baseline)}" stroke="var(--muted)"/>`;
+    s += `<path d="${line}" fill="none" stroke="${color}" stroke-width="1.6"/></svg>`;
+    el.innerHTML = s;
+  };
+
+  // Histograma de pips por operación: una barra por tramo de ancho `D.ancho_bin`; verde las ganadas y rojo las perdidas.
+  const histogram = (el, pips) => {
+    if (!pips.length) { el.innerHTML = '<p>Sin operaciones.</p>'; return; }
+    const w = D.ancho_bin, bins = new Map();
+    for (const p of pips) { const b = Math.floor(p / w) * w; bins.set(b, (bins.get(b) || 0) + 1); }
+    const lo = Math.min(...bins.keys()), hi = Math.max(...bins.keys()) + w, n = (hi - lo) / w, max = Math.max(...bins.values()), height = 260;
+    const x = v => M.l + (v - lo) / (hi - lo) * (W - M.l - M.r), y = c => M.t + (max - c) / max * (height - M.t - M.b - 6);
+    let s = `<svg viewBox="0 0 ${W} ${height}" role="img">`;
+    for (const c of ticks(0, max, 4)) if (Number.isInteger(c)) s += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(c)}" y2="${y(c)}" stroke="var(--grid)"/><text x="${M.l - 6}" y="${y(c) + 4}" text-anchor="end">${c}</text>`;
+    for (const [b, c] of bins) {
+      const bw = (W - M.l - M.r) / n;
+      s += `<rect x="${x(b) + 1}" y="${y(c)}" width="${bw - 2}" height="${height - M.b - 6 - y(c)}" fill="${b >= 0 ? 'var(--win)' : 'var(--loss)'}" opacity=".85"><title>${num(b, 0)} a ${num(b + w, 0)} pips: ${c} operaciones</title></rect>`;
+      if (c) s += `<text x="${x(b) + bw / 2}" y="${y(c) - 3}" text-anchor="middle">${c}</text>`;
+    }
+    const step = Math.max(1, Math.ceil(n / 14));
+    for (let i = 0; i <= n; i += step) s += `<text x="${x(lo + i * w)}" y="${height - 8}" text-anchor="middle">${num(lo + i * w, 0)}</text>`;
+    const mean = pips.reduce((a, b) => a + b, 0) / pips.length;
+    s += `<line x1="${x(0)}" x2="${x(0)}" y1="${M.t}" y2="${height - M.b - 6}" stroke="var(--strong)"/>`;
+    s += `<line x1="${x(mean)}" x2="${x(mean)}" y1="${M.t}" y2="${height - M.b - 6}" stroke="var(--eq)" stroke-dasharray="4 3"/><text x="${W - M.r}" y="${M.t + 10}" text-anchor="end" style="fill:var(--eq)">- - media ${sgn(mean)} pips</text></svg>`;
+    el.innerHTML = s;
+  };
+
+  const rows = (el, list) => { el.innerHTML = list.map(([k, v, note]) => `<tr><td>${k}${note ? ` <small>${note}</small>` : ''}</td><td>${v}</td></tr>`).join(''); };
+
+  function render() {
+    const par = $('par').value, tipo = $('tipo').value, g = D.grupos[`${par}|${tipo}`], m = g.metricas;
+    const ops = D.operaciones.filter(o => (par === 'todos' || o.par === par) && (tipo === 'todos' || o.tipo === tipo));
+    if (!m.n) {
+      $('cards').innerHTML = '<div class="card"><span>Sin operaciones</span></div>';
+      for (const id of ['equity', 'drawdown', 'hist']) $(id).innerHTML = '';
+      $('ratios').innerHTML = $('resultados').innerHTML = $('ops').innerHTML = '';
+      return;
+    }
+    const card = (t, v, c = '', s = '') => `<div class="card"><span>${t}</span><strong class="${c}">${v}</strong>${s ? `<small>${s}</small>` : ''}</div>`;
+    $('cards').innerHTML =
+      card('Pips netos', sgn(m.pips_total), cls(m.pips_total), `${sgn(m.pips_medio)} por operación`) +
+      card('Operaciones', m.n, '', `${m.ganadas} TP · ${m.perdidas} SL${m.abiertas ? ` · ${m.abiertas} abiertas` : ''}`) +
+      card('Acierto', pct(m.win_rate), '', `W/L ${num(m.ratio_wl, 2)}`) +
+      card('Profit factor', num(m.profit_factor, 2), m.profit_factor > 1 ? 'pos' : 'neg', `payoff ${num(m.payoff, 2)}`) +
+      card('Drawdown máx.', '−' + num(m.max_dd), 'neg', `${num(m.max_dd_dias, 0)} días hasta recuperar`) +
+      card('Sharpe', num(m.sharpe, 2), cls(m.sharpe), 'anualizado, resultado diario') +
+      card('Sortino', num(m.sortino, 2), cls(m.sortino), 'anualizado, solo pérdidas') +
+      card('Recuperación', num(m.recuperacion, 2), cls(m.recuperacion), `Calmar ${num(m.calmar, 2)}`);
+
+    lineChart($('equity'), g.equity, {height: 290, color: 'var(--eq)', fill: 'rgba(37,99,235,.12)'});
+    lineChart($('drawdown'), g.drawdown, {height: 170, color: 'var(--loss)', fill: 'rgba(185,28,28,.18)'});
+    histogram($('hist'), g.pips);
+    $('hist-title').textContent = `Histograma del resultado de cada entrada (pips, tramos de ${D.ancho_bin})`;
+
+    rows($('ratios'), [
+      ['Sharpe (anualizado)', num(m.sharpe, 2), 'media/desv. del resultado diario × √252'],
+      ['Sortino (anualizado)', num(m.sortino, 2), 'desviación solo de días negativos'],
+      ['Sharpe por operación', num(m.sharpe_op, 2), 'media/desv. por entrada'],
+      ['Profit factor', num(m.profit_factor, 2), 'ganancia bruta / pérdida bruta'],
+      ['Ratio W/L', num(m.ratio_wl, 2), 'nº de TP / nº de SL'],
+      ['Payoff', num(m.payoff, 2), 'ganancia media / pérdida media'],
+      ['Esperanza', sgn(m.esperanza_r, 2) + ' R', 'por operación, con TP 1:1'],
+      ['Factor de recuperación', num(m.recuperacion, 2), 'pips netos / drawdown máx.'],
+      ['Calmar', num(m.calmar, 2), 'pips netos anuales / drawdown máx.'],
+    ]);
+    rows($('resultados'), [
+      ['Acierto', pct(m.win_rate)],
+      ['Ganancia media', sgn(m.ganancia_media)], ['Pérdida media', sgn(m.perdida_media)],
+      ['Mejor operación', sgn(m.mejor)], ['Peor operación', sgn(m.peor)],
+      ['Desviación por operación', num(m.desv_op)],
+      ['Racha ganadora máx.', m.racha_ganadoras], ['Racha perdedora máx.', m.racha_perdedoras],
+      ['Drawdown máx.', '−' + num(m.max_dd) + ' pips'], ['Duración del peor drawdown', num(m.max_dd_dias, 0) + ' días'],
+      ['Duración media', num(m.duracion_media_h, 1) + ' h'], ['Operaciones al mes', num(m.ops_mes, 1)],
+      ['Periodo', `${fecha(m.desde)} → ${fecha(m.hasta)}`],
+    ]);
+    $('ops').innerHTML = '<tr><th>Par</th><th>Tipo</th><th>Entrada (UTC)</th><th>Salida (UTC)</th><th>Precio</th><th>SL</th><th>TP</th><th>Resultado</th><th>Pips</th></tr>' +
+      ops.map(o => `<tr><td>${o.par}</td><td>${o.tipo}</td><td>${o.entrada}</td><td>${o.salida}</td><td>${o.px}</td><td>${o.sl}</td><td>${num(o.tp, o.par.endsWith('JPY') ? 3 : o.par === 'NQ' ? 2 : 5)}</td><td>${o.resultado}</td><td class="${cls(o.pips)}">${sgn(o.pips)}</td></tr>`).join('');
+    $('foot').textContent = 'Pips: resultado de cada operación (con TP 1:1, ±distancia entre la entrada y el SL); 1 pip = 1 punto en el NQ (0,0001 en divisas; 0,01 en pares con yen). Sin spread ni comisiones. El equity del conjunto suma pips de pares distintos.';
+  }
+  render();
+})();
+</script>
+</body>
+</html>
